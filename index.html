@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Escáner de Control</title>
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      margin: 0;
+      padding: 20px;
+      background-color: #f4f7f6;
+      text-align: center;
+    }
+    h2 { color: #333; }
+    #reader-container {
+      width: 100%;
+      max-width: 500px;
+      margin: 0 auto;
+      background: white;
+      padding: 10px;
+      border-radius: 10px;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    }
+    #reader { width: 100%; }
+    #status {
+      margin-top: 20px;
+      padding: 15px;
+      font-size: 16px;
+      font-weight: bold;
+      border-radius: 8px;
+      display: none;
+    }
+    .status-success { background-color: #d4edda; color: #155724; }
+    .status-processing { background-color: #fff3cd; color: #856404; }
+    .status-error { background-color: #f8d7da; color: #721c24; }
+    button {
+      background-color: #007bff;
+      color: white;
+      border: none;
+      padding: 12px 24px;
+      font-size: 16px;
+      border-radius: 5px;
+      cursor: pointer;
+      margin-top: 15px;
+      width: 100%;
+      max-width: 300px;
+    }
+    button:hover { background-color: #0056b3; }
+  </style>
+</head>
+<body>
+
+  <h2>Escáner de Control</h2>
+
+  <div id="reader-container">
+    <div id="reader"></div>
+  </div>
+
+  <button id="reiniciarBtn" style="display: none;" onclick="reiniciarEscaner()">Escanear otro QR</button>
+
+  <div id="status"></div>
+
+  <script>
+    // =====================================================
+    // IMPORTANTE: reemplaza esto por la URL /exec de tu
+    // despliegue de Apps Script (paso 3 de las instrucciones)
+    // =====================================================
+    const EXEC_URL = "https://script.google.com/macros/s/AKfycbwTAlcf8L_hU6gIiPtUIhtdoI5khpGe-Af5lx1hwejTpqIc5XHrR_dzpFI95f1CY9W-/exec";
+
+    let html5QrcodeScanner;
+
+    function onScanSuccess(decodedText, decodedResult) {
+      html5QrcodeScanner.clear();
+
+      const statusDiv = document.getElementById('status');
+      statusDiv.style.display = 'block';
+      statusDiv.className = 'status-processing';
+      statusDiv.innerText = '⏳ Procesando datos...';
+
+      // Content-Type text/plain evita el preflight CORS y Apps Script
+      // igual puede leer e.postData.contents como JSON.
+      fetch(EXEC_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ datos: decodedText })
+      })
+        .then(res => res.json())
+        .then(data => {
+          if (data.status === "ok") {
+            statusDiv.className = 'status-success';
+            statusDiv.innerText = data.mensaje;
+          } else {
+            statusDiv.className = 'status-error';
+            statusDiv.innerText = '❌ ' + data.mensaje;
+          }
+          document.getElementById('reiniciarBtn').style.display = 'inline-block';
+        })
+        .catch(err => {
+          statusDiv.className = 'status-error';
+          statusDiv.innerText = '❌ Error de conexión: ' + err;
+          document.getElementById('reiniciarBtn').style.display = 'inline-block';
+        });
+    }
+
+    function iniciarEscaner() {
+      document.getElementById('reiniciarBtn').style.display = 'none';
+      document.getElementById('status').style.display = 'none';
+
+      html5QrcodeScanner = new Html5QrcodeScanner(
+        "reader",
+        { fps: 10, qrbox: { width: 250, height: 250 } },
+        false);
+
+      html5QrcodeScanner.render(onScanSuccess);
+    }
+
+    function reiniciarEscaner() {
+      iniciarEscaner();
+    }
+
+    window.onload = function() {
+      iniciarEscaner();
+    };
+  </script>
+
+</body>
+</html>
