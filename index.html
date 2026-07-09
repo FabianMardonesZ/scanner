@@ -59,6 +59,7 @@
     <div id="reader"></div>
   </div>
 
+  <button id="cambiarCamaraBtn" style="display: none;" onclick="cambiarCamara()">🔄 Cambiar cámara</button>
   <button id="reiniciarBtn" style="display: none;" onclick="reiniciarEscaner()">Escanear otro QR</button>
 
   <div id="status"></div>
@@ -70,10 +71,12 @@
     // =====================================================
     const EXEC_URL = "https://script.google.com/macros/s/AKfycbwTAlcf8L_hU6gIiPtUIhtdoI5khpGe-Af5lx1hwejTpqIc5XHrR_dzpFI95f1CY9W-/exec";
 
-    let html5QrcodeScanner;
+    let html5Qrcode;
+    let listaCamaras = [];
+    let indiceCamaraActual = 0;
 
     function onScanSuccess(decodedText, decodedResult) {
-      html5QrcodeScanner.clear();
+      html5Qrcode.stop();
 
       const statusDiv = document.getElementById('status');
       statusDiv.style.display = 'block';
@@ -105,16 +108,65 @@
         });
     }
 
-    function iniciarEscaner() {
+    function elegirIndiceCamaraTrasera() {
+      // Intenta encontrar la cámara trasera por su etiqueta (back/rear/environment).
+      // Si no encuentra ninguna coincidencia, usa la última de la lista
+      // (en la mayoría de los celulares, la trasera queda al final).
+      const idx = listaCamaras.findIndex(c =>
+        /back|rear|environment|trasera/i.test(c.label)
+      );
+      if (idx !== -1) return idx;
+      return listaCamaras.length > 1 ? listaCamaras.length - 1 : 0;
+    }
+
+    function iniciarCamara(indice) {
       document.getElementById('reiniciarBtn').style.display = 'none';
       document.getElementById('status').style.display = 'none';
 
-      html5QrcodeScanner = new Html5QrcodeScanner(
-        "reader",
-        { fps: 10, qrbox: { width: 250, height: 250 } },
-        false);
+      html5Qrcode = new Html5Qrcode("reader");
+      const camaraId = listaCamaras[indice].id;
 
-      html5QrcodeScanner.render(onScanSuccess);
+      html5Qrcode.start(
+        camaraId,
+        { fps: 10, qrbox: { width: 250, height: 250 } },
+        onScanSuccess
+      ).catch(err => {
+        const statusDiv = document.getElementById('status');
+        statusDiv.style.display = 'block';
+        statusDiv.className = 'status-error';
+        statusDiv.innerText = '❌ No se pudo abrir la cámara: ' + err;
+      });
+
+      // Mostrar el botón de cambiar cámara solo si hay más de una disponible
+      document.getElementById('cambiarCamaraBtn').style.display =
+        listaCamaras.length > 1 ? 'inline-block' : 'none';
+    }
+
+    function cambiarCamara() {
+      indiceCamaraActual = (indiceCamaraActual + 1) % listaCamaras.length;
+      html5Qrcode.stop().then(() => {
+        iniciarCamara(indiceCamaraActual);
+      });
+    }
+
+    function iniciarEscaner() {
+      Html5Qrcode.getCameras().then(camaras => {
+        listaCamaras = camaras;
+        if (!camaras || camaras.length === 0) {
+          const statusDiv = document.getElementById('status');
+          statusDiv.style.display = 'block';
+          statusDiv.className = 'status-error';
+          statusDiv.innerText = '❌ No se detectaron cámaras en este dispositivo.';
+          return;
+        }
+        indiceCamaraActual = elegirIndiceCamaraTrasera();
+        iniciarCamara(indiceCamaraActual);
+      }).catch(err => {
+        const statusDiv = document.getElementById('status');
+        statusDiv.style.display = 'block';
+        statusDiv.className = 'status-error';
+        statusDiv.innerText = '❌ Permiso de cámara denegado o no disponible: ' + err;
+      });
     }
 
     function reiniciarEscaner() {
